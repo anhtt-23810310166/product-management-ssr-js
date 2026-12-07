@@ -46,7 +46,11 @@ const orderSchema = new mongoose.Schema({
         }
     ],
 
-    // Tổng tiền
+    // Tổng tiền & phí ship
+    shippingFee: {
+        type: Number,
+        default: 0
+    },
     totalAmount: {
         type: Number,
         default: 0

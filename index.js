@@ -62,12 +62,19 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 
 // Session & Flash
-app.use(cookieSession({
+const sessionMiddleware = cookieSession({
     name: 'session',
     keys: [process.env.SESSION_SECRET || 'PRODUCT_MANAGEMENT_SECRET_KEY'],
-    maxAge: 24 * 60 * 60 * 1000 // 24 hours
-}));
+    maxAge: 24 * 60 * 60 * 1000, // 24 hours
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : process.env.NODE_ENV === 'production'
+});
+app.use(sessionMiddleware);
 app.use(flash());
+
+// Stable cache-busting version per server boot
+app.locals.assetVersion = Date.now();
 
 // Passport OAuth
 app.use(passport.initialize());
@@ -88,7 +95,7 @@ route(app);
 adminRoutes(app);
 
 // Socket.IO
-require("./sockets/chat.socket")(io);
+require("./sockets/chat.socket")(io, sessionMiddleware);
 
 // 404 Handler
 app.use((req, res, next) => {
@@ -101,8 +108,10 @@ app.use((req, res, next) => {
 const errorHandler = require("./middlewares/errorHandler.middleware");
 app.use(errorHandler);
 
-server.listen(port, () => {
-    console.log(`Example app listening on port ${port}`);
-});
+if (require.main === module) {
+    server.listen(port, () => {
+        console.log(`Example app listening on port ${port}`);
+    });
+}
 
 module.exports = app

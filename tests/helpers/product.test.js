@@ -21,6 +21,9 @@ describe("helpers/product", () => {
         test("giảm 100% → giá = 0", () => {
             expect(getDiscountedPrice({ price: 5000000, discountPercentage: 100 })).toBe(0);
         });
+        test("ưu tiên flashDiscountPercentage khi lớn hơn 0", () => {
+            expect(getDiscountedPrice({ price: 10000000, discountPercentage: 10 }, null, 30)).toBe(7000000);
+        });
     });
 
     describe("getCartTotalQuantity", () => {
@@ -37,6 +40,12 @@ describe("helpers/product", () => {
             const cart = [{ productId: "p1", quantity: 2 }];
             const products = [{ id: "p1", price: 500000 }];
             expect(calculateCartTotal(cart, products)).toBe(1000000);
+        });
+        test("áp dụng flashDiscountMap khi truyền vào", () => {
+            const cart = [{ productId: "p1", quantity: 2 }];
+            const products = [{ id: "p1", price: 500000, discountPercentage: 10 }];
+            const flashMap = new Map([["p1", 40]]);
+            expect(calculateCartTotal(cart, products, flashMap)).toBe(600000);
         });
         test("bỏ qua sản phẩm không tìm thấy", () => {
             expect(calculateCartTotal([{ productId: "x", quantity: 2 }], [{ id: "p1", price: 500000 }])).toBe(0);

@@ -1,3 +1,4 @@
+doctype html
 html
   head
     if seoTitle
@@ -48,11 +49,12 @@ html
     link(rel="preconnect" href="https://fonts.googleapis.com")
     link(rel="preconnect" href="https://fonts.gstatic.com" crossorigin)
     link(rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap")
-    link(rel="stylesheet", href=`/client/css/style.css?v=${Date.now()}`)
+    link(rel="stylesheet", href=`/client/css/style.css?v=${assetVersion || 1}`)
     //- Swiper CSS
-    link(rel="stylesheet", href="https://unpkg.com/swiper/swiper-bundle.min.css")
+    link(rel="stylesheet", href="https://cdn.jsdelivr.net/npm/swiper@11.2.6/swiper-bundle.min.css")
     //- CSS Thư viện Upload cho Widget Chat
-    link(rel="stylesheet" type="text/css" href="https://unpkg.com/file-upload-with-preview/dist/style.css")
+    if clientUser
+      link(rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/file-upload-with-preview@6.1.2/dist/style.css")
   body
     if (clientUser)
       span.d-none#myUserId(data-id=clientUser.id)
@@ -92,7 +94,7 @@ html
     //- Socket.IO Global
     script(src="/socket.io/socket.io.js")
     //- Swiper JS
-    script(src="https://unpkg.com/swiper/swiper-bundle.min.js")
+    script(src="https://cdn.jsdelivr.net/npm/swiper@11.2.6/swiper-bundle.min.js")
     script(src="/client/js/script.js")
     script(src="/client/js/recently-viewed.js")
 
@@ -110,12 +112,12 @@ html
           }))
         }
       script(type="application/ld+json").
-        !{JSON.stringify(breadcrumbSchema)}
+        !{JSON.stringify(breadcrumbSchema).replace(/</g, '\\u003c')}
 
     //- Structured Data: Product (nếu trang truyền biến schemaProduct)
     if schemaProduct
       script(type="application/ld+json").
-        !{JSON.stringify(schemaProduct)}
+        !{JSON.stringify(schemaProduct).replace(/</g, '\\u003c')}
 
     //- Structured Data: WebSite
     -
@@ -126,6 +128,6 @@ html
         "url": settingGeneral && settingGeneral.websiteUrl ? settingGeneral.websiteUrl : "/"
       }
     script(type="application/ld+json").
-      !{JSON.stringify(websiteSchema)}
+      !{JSON.stringify(websiteSchema).replace(/</g, '\\u003c')}
 
     block append scripts

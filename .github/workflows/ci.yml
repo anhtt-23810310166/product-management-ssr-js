@@ -12,12 +12,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: 18.x
+          node-version: 22.x
           cache: 'npm'
 
       - name: Install Dependencies
@@ -33,10 +33,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Test Docker Build
-        run: docker build -t product-management-app .
+        run: |
+          docker build -t product-management-app .
+          docker build --target dev -t product-management-app:dev .
 
   # 3. Giai đoạn Kích hoạt Triển khai (Trigger CD cho Vercel/Render)
   # Chỉ chạy khi 2 bước trên thành công và code nằm ở nhánh master.

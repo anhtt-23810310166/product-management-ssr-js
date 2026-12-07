@@ -101,8 +101,9 @@ block main
                       span.tz-payment-name Thanh toán online qua ZaloPay
                       span.tz-payment-desc Hỗ trợ ví ZaloPay, thẻ ATM, Visa, MasterCard
 
-              //- Hidden input mã giảm giá
+              //- Hidden inputs gửi kèm form thanh toán
               input#discountCodeInput(type="hidden" name="discountCode" value="")
+              input#redeemPointsInput(type="hidden" name="redeemPoints" value="0")
               
               if buyNowItemId
                 input(type="hidden" name="buyNowItemId" value=buyNowItemId)
@@ -144,7 +145,6 @@ block main
                   i.fas.fa-truck.mr-1
                   | Phí vận chuyển:
                 span.font-weight-bold.text-primary#shippingFeeText Đang tính...
-              input(type="hidden" name="shippingFee" id="shippingFeeHidden" value="0")
 
             //- Mã giảm giá
             .mb-3.pb-3.border-bottom
@@ -173,7 +173,6 @@ block main
                   .custom-control.custom-checkbox.mb-2
                     input.custom-control-input#usePointsCheck(type="checkbox" onchange="togglePointsRedeem()")
                     label.custom-control-label(for="usePointsCheck") Dùng #{maxRedeemPoints} điểm (giảm #{(maxRedeemPoints * redeemValue).toLocaleString()}₫)
-                  input(type="hidden" name="redeemPoints" id="redeemPointsInput" value="0")
                   #loyaltyDiscountInfo.mt-1(style="display:none;")
                     .d-flex.justify-content-between.text-warning
                       span Giảm từ điểm:
@@ -200,8 +199,8 @@ block main
         .then(function(data) {
           if (data.code === 200) {
             shippingFee = data.fee;
-            document.getElementById('shippingFeeText').textContent = data.feeFormatted + ' (' + data.regionLabel + ')';
-            document.getElementById('shippingFeeHidden').value = data.fee;
+            var shipEl = document.getElementById('shippingFeeText');
+            if (shipEl) shipEl.textContent = data.feeFormatted + ' (' + data.regionLabel + ')';
             updateFinalTotal();
           }
         });
@@ -214,12 +213,12 @@ block main
       var info = document.getElementById('loyaltyDiscountInfo');
       var text = document.getElementById('loyaltyDiscountText');
       if (cb && cb.checked) {
-        input.value = maxRedeemPoints;
+        if (input) input.value = maxRedeemPoints;
         loyaltyDiscount = maxRedeemPoints * redeemValue;
         if (text) text.textContent = '-' + loyaltyDiscount.toLocaleString('vi-VN') + ' ₫';
         if (info) info.style.display = 'block';
       } else {
-        input.value = 0;
+        if (input) input.value = 0;
         loyaltyDiscount = 0;
         if (info) info.style.display = 'none';
       }
@@ -232,8 +231,8 @@ block main
       if (discountEl && discountEl.textContent) {
         discountAmount = parseInt(discountEl.textContent.replace(/[^0-9]/g, '')) || 0;
       }
-      var total = originalTotal + shippingFee - discountAmount - loyaltyDiscount;
-      if (total < 0) total = 0;
+      var subtotalAfterDiscount = Math.max(0, originalTotal - discountAmount - loyaltyDiscount);
+      var total = subtotalAfterDiscount + shippingFee;
       document.getElementById('finalTotalText').textContent = total.toLocaleString('vi-VN') + ' ₫';
     }
 
@@ -272,14 +271,15 @@ block main
             msgEl.innerHTML = '<div class="alert alert-success py-1 mb-0"><small>' + data.message + (data.description ? " - " + data.description : "") + '</small></div>';
             infoEl.style.display = "block";
             document.getElementById("discountAmountText").textContent = "-" + data.discountAmount.toLocaleString("vi-VN") + " ₫";
-            document.getElementById("finalTotalText").textContent = data.finalTotal.toLocaleString("vi-VN") + " ₫";
             document.getElementById("discountCodeInput").value = data.discountCode;
+            updateFinalTotal();
           } else {
             msgEl.style.display = "block";
             msgEl.innerHTML = '<div class="alert alert-danger py-1 mb-0"><small>' + data.message + '</small></div>';
             infoEl.style.display = "none";
-            document.getElementById("finalTotalText").textContent = originalTotal.toLocaleString("vi-VN") + " ₫";
+            document.getElementById("discountAmountText").textContent = "";
             document.getElementById("discountCodeInput").value = "";
+            updateFinalTotal();
           }
         })
         .catch(function() { alert("Có lỗi xảy ra!"); });

@@ -11,7 +11,7 @@ include ../mixins/menu-category.pug
       else
         i.fas.fa-bolt.mr-2
         span= (settingGeneral ? settingGeneral.websiteName : "TechZone")
-    button.tz-mobile-menu-close#mobileMenuClose(onclick="toggleMobileMenu()")
+    button.tz-mobile-menu-close#mobileMenuClose(type="button" onclick="toggleMobileMenu()" aria-label="Đóng menu")
       i.fas.fa-times
 
   .tz-mobile-menu-body
@@ -82,18 +82,18 @@ header.tz-header.sticky-top.bg-white.shadow-sm
   .tz-header-top.border-bottom
     .container
       .row.align-items-center.py-2.py-lg-3
-        //- Cột Logo & Menu (Mobile: Only Menu)
+        //- Cột Logo & Menu (Mobile: Menu + Logo gọn, Desktop: Logo đầy đủ)
         .col-lg-3.col-md-4.col-auto.d-flex.align-items-center
-          button.tz-mobile-menu-btn.d-lg-none(type="button" onclick="toggleMobileMenu()")
+          button.tz-mobile-menu-btn.d-lg-none.mr-2(type="button" onclick="toggleMobileMenu()" aria-label="Mở menu điều hướng")
             i.fas.fa-bars
-          a.tz-logo.d-none.d-lg-flex.align-items-center.text-decoration-none(href="/")
+          a.tz-logo.d-flex.align-items-center.text-decoration-none(href="/")
             if settingGeneral && settingGeneral.logo
-              img.tz-logo-icon(src=settingGeneral.logo alt=(settingGeneral.websiteName || "TechZone") style="max-height: 40px;")
+              img.tz-logo-icon(src=settingGeneral.logo alt=(settingGeneral.websiteName || "TechZone") style="max-height: 36px;")
               if settingGeneral.websiteName
-                span.font-weight-bold.text-dark.tz-logo-text.ml-2= settingGeneral.websiteName
+                span.font-weight-bold.text-dark.tz-logo-text.ml-2.d-none.d-sm-inline= settingGeneral.websiteName
             else
               i.fas.fa-bolt.text-primary.mr-2.tz-logo-icon
-              span.font-weight-bold.text-dark.tz-logo-text= (settingGeneral ? settingGeneral.websiteName : "TechZone")
+              span.font-weight-bold.text-dark.tz-logo-text.d-none.d-sm-inline= (settingGeneral ? settingGeneral.websiteName : "TechZone")
 
         //- Cột Thanh tìm kiếm (Desktop & Mobile)
         .col-lg-5.col.px-2.px-lg-3
@@ -104,28 +104,30 @@ header.tz-header.sticky-top.bg-white.shadow-sm
                   i.fas.fa-search.text-muted
               input#desktopSearchInput.form-control.border-left-0(type="text" name="keyword" placeholder="Tìm kiếm sản phẩm..." autocomplete="off")
               .input-group-append
-                button.btn.tz-voice-btn#voiceSearchBtn(type="button" onclick="startVoiceSearch('desktopSearchInput')" title="Tìm kiếm bằng giọng nói")
+                button.btn.tz-voice-btn#voiceSearchBtn(type="button" onclick="startVoiceSearch('desktopSearchInput')" title="Tìm kiếm bằng giọng nói" aria-label="Tìm kiếm bằng giọng nói")
                   i.fas.fa-microphone
-                button.btn.btn-primary.tz-search-btn(type="submit")
+                button.btn.btn-primary.tz-search-btn(type="submit" aria-label="Tìm kiếm")
                   i.fas.fa-search.d-lg-none
                   span.d-none.d-lg-inline Tìm
             .tz-suggest-dropdown#suggestDropdown
+
+        //- Nút Giỏ hàng trực tiếp trên Mobile
+        .col-auto.d-flex.d-lg-none.align-items-center.pl-0
+          a.tz-tool-icon.position-relative.text-dark(href="/cart" aria-label="Giỏ hàng" title="Giỏ hàng")
+            i.fas.fa-shopping-cart
+            span.badge.badge-danger.badge-pill.position-absolute#mobileCartBadge= cartTotalQuantity || 0
 
         //- Cột Công cụ xử lý (Desktop Only)
         .col-lg-4.d-none.d-lg-block.text-right
           .tz-header-tools.d-flex.justify-content-end.align-items-center
             //- Desktop tool icons
             .d-flex.align-items-center
-              //- Nút chuyển ngôn ngữ
-              .tz-lang-switch.mr-4
-                span.badge.badge-primary.p-2.px-3.text-primary.tz-lang-badge VN / EN
-
               //- Yêu thích
-              a.tz-tool-icon.mr-4.position-relative.text-dark(href="/wishlist" title="Yêu thích")
+              a.tz-tool-icon.mr-4.position-relative.text-dark(href="/wishlist" title="Yêu thích" aria-label="Sản phẩm yêu thích")
                 i.fas.fa-heart
 
               //- Mini giỏ hàng
-              a.tz-tool-icon.mr-4.position-relative.text-dark(href="/cart")
+              a.tz-tool-icon.mr-4.position-relative.text-dark(href="/cart" title="Giỏ hàng" aria-label="Giỏ hàng")
                 i.fas.fa-shopping-cart
                 span.badge.badge-danger.badge-pill.position-absolute#miniCartBadge= cartTotalQuantity || 0
 

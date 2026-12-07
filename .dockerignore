@@ -1,8 +1,17 @@
 node_modules
 npm-debug.log
 .env
+.env.*
+!.env.example
 .git
 .gitignore
+.github
+.kilo
+.codegraph
+coverage
+tests
+Docs
 README.md
+AI_MODULES_SUMMARY.md
 Dockerfile
 docker-compose.yml

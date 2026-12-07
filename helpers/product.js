@@ -1,12 +1,16 @@
 // Helper: tính giá sau giảm (làm tròn đến hàng nghìn)
-module.exports.getDiscountedPrice = (product, variant = null) => {
+module.exports.getDiscountedPrice = (product, variant = null, flashDiscountPercentage = 0) => {
     let basePrice = product.price;
     if (variant && variant.price > 0) {
         basePrice = variant.price;
     }
 
-    if (product.discountPercentage && product.discountPercentage > 0) {
-        return Math.round(basePrice * (1 - product.discountPercentage / 100) / 1000) * 1000;
+    const effectiveDiscount = flashDiscountPercentage > 0
+        ? flashDiscountPercentage
+        : (product.discountPercentage || 0);
+
+    if (effectiveDiscount > 0) {
+        return Math.round(basePrice * (1 - effectiveDiscount / 100) / 1000) * 1000;
     }
     return basePrice;
 };
@@ -17,7 +21,7 @@ module.exports.getCartTotalQuantity = (cart) => {
 };
 
 // Helper: tính tổng tiền giỏ hàng
-module.exports.calculateCartTotal = (cart, products) => {
+module.exports.calculateCartTotal = (cart, products, flashDiscountMap = null) => {
     let total = 0;
     for (const cartItem of cart) {
         const product = products.find(p => p.id === cartItem.productId);
@@ -26,7 +30,8 @@ module.exports.calculateCartTotal = (cart, products) => {
             if (cartItem.variantId && product.variants) {
                 variant = product.variants.find(v => v._id.toString() === cartItem.variantId.toString());
             }
-            total += module.exports.getDiscountedPrice(product, variant) * cartItem.quantity;
+            const flashPct = flashDiscountMap ? (flashDiscountMap.get(product.id) || 0) : 0;
+            total += module.exports.getDiscountedPrice(product, variant, flashPct) * cartItem.quantity;
         }
     }
     return total;

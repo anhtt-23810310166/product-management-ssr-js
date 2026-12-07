@@ -14,6 +14,35 @@ const discountService = require("../../services/discount.service");
 const { calculateShippingFee, getProvinceList } = require("../../helpers/shipping");
 const loyalty = require("../../helpers/loyalty");
 
+// Helper: Lấy Map Flash Sale đang chạy cho danh sách productId (key: productId string -> discountPercentage)
+const getActiveFlashDiscountMap = async (productIds) => {
+    const map = new Map();
+    if (!Array.isArray(productIds) || productIds.length === 0) return map;
+
+    const now = new Date();
+    const activeSales = await FlashSale.find({
+        status: "active",
+        deleted: false,
+        startTime: { $lte: now },
+        endTime: { $gte: now },
+        "products.product_id": { $in: productIds }
+    });
+
+    for (const sale of activeSales) {
+        for (const fp of sale.products || []) {
+            if (!fp.product_id) continue;
+            if ((fp.sold || 0) < (fp.stock || 0) && fp.discountPercentage > 0) {
+                const pid = fp.product_id.toString();
+                const prev = map.get(pid) || 0;
+                if (fp.discountPercentage > prev) {
+                    map.set(pid, fp.discountPercentage);
+                }
+            }
+        }
+    }
+    return map;
+};
+
 // Helper: Lấy cartItems và cartTotal từ Cart document
 const getCartDetails = async (cart) => {
     const productIds = cart.items.map(item => item.productId);
@@ -21,6 +50,7 @@ const getCartDetails = async (cart) => {
         _id: { $in: productIds },
         deleted: false
     });
+    const flashMap = await getActiveFlashDiscountMap(products.map(p => p._id));
 
     const cartItems = [];
     let cartTotal = 0;
@@ -33,7 +63,8 @@ const getCartDetails = async (cart) => {
                 variant = product.variants.find(v => v._id.toString() === item.variantId.toString());
             }
 
-            const unitPrice = getDiscountedPrice(product, variant);
+            const flashPct = flashMap.get(product.id) || 0;
+            const unitPrice = getDiscountedPrice(product, variant, flashPct);
             const itemTotal = unitPrice * item.quantity;
             cartTotal += itemTotal;
 
@@ -44,6 +75,7 @@ const getCartDetails = async (cart) => {
                 variantInfo: item.variantInfo,
                 quantity: item.quantity,
                 unitPrice,
+                flashDiscountPercentage: flashPct,
                 itemTotal
             });
         }
@@ -283,14 +315,13 @@ module.exports.update = async (req, res) => {
         if (existingItem.variantId && product.variants) {
             variant = product.variants.find(v => v._id.toString() === existingItem.variantId.toString());
         }
-        const unitPrice = getDiscountedPrice(product, variant);
-        const itemTotal = unitPrice * quantity;
-
-        // Lấy cart mới từ DB để tính tổng chính xác
         const updatedCart = await Cart.findById(req.cart._id);
         const productIds = updatedCart.items.map(item => item.productId);
         const products = await Product.find({ _id: { $in: productIds }, deleted: false });
-        const cartTotal = calculateCartTotal(updatedCart.items, products);
+        const flashMap = await getActiveFlashDiscountMap(products.map(p => p._id));
+        const unitPrice = getDiscountedPrice(product, variant, flashMap.get(product.id) || 0);
+        const itemTotal = unitPrice * quantity;
+        const cartTotal = calculateCartTotal(updatedCart.items, products, flashMap);
 
         res.json({
             success: true,
@@ -330,7 +361,8 @@ module.exports.remove = async (req, res) => {
         const updatedCart = await Cart.findById(cart._id);
         const productIds = updatedCart.items.map(item => item.productId);
         const products = await Product.find({ _id: { $in: productIds }, deleted: false });
-        const cartTotal = calculateCartTotal(updatedCart.items, products);
+        const flashMap = await getActiveFlashDiscountMap(products.map(p => p._id));
+        const cartTotal = calculateCartTotal(updatedCart.items, products, flashMap);
 
         res.json({
             success: true,
@@ -437,64 +469,112 @@ module.exports.checkoutPost = async (req, res) => {
             _id: { $in: productIds },
             deleted: false
         });
+        const flashMap = await getActiveFlashDiscountMap(products.map(p => p._id));
 
         const items = [];
+        const decrementedItems = [];
         let totalAmount = 0;
 
         for (const cartItem of itemsToCheckout) {
             const product = products.find(p => p.id === cartItem.productId);
-            if (product) {
-                let variant = null;
-                if (cartItem.variantId && product.variants) {
-                    variant = product.variants.find(v => v._id.toString() === cartItem.variantId.toString());
-                }
-
-                const unitPrice = getDiscountedPrice(product, variant);
-                const itemTotal = unitPrice * cartItem.quantity;
-                totalAmount += itemTotal;
-
-                items.push({
-                    productId: product._id,
-                    variantId: cartItem.variantId || "",
-                    variantName: cartItem.variantInfo ? cartItem.variantInfo.name : "",
-                    variantValue: cartItem.variantInfo ? cartItem.variantInfo.value : "",
-                    title: product.title,
-                    thumbnail: product.thumbnail,
-                    price: variant ? variant.price : product.price,
-                    discountPercentage: product.discountPercentage || 0,
-                    unitPrice,
-                    quantity: cartItem.quantity,
-                    itemTotal
-                });
-
-                // Trừ stock
-                if (variant) {
-                    await Product.updateOne(
-                        { _id: product._id, "variants._id": variant._id },
-                        { $inc: { "variants.$.stock": -cartItem.quantity } }
-                    );
-                } else {
-                    await Product.updateOne(
-                        { _id: product._id },
-                        { $inc: { stock: -cartItem.quantity } }
-                    );
-                }
-
-                // Cập nhật Flash Sale sold nếu sản phẩm nằm trong Flash Sale đang diễn ra
-                const now = new Date();
-                await FlashSale.updateOne(
-                    {
-                        status: "active",
-                        deleted: false,
-                        startTime: { $lte: now },
-                        endTime: { $gte: now },
-                        "products.product_id": product._id
-                    },
-                    {
-                        $inc: { "products.$.sold": cartItem.quantity }
+            if (!product) {
+                // Hoàn tác các mục đã trừ trước đó nếu có sản phẩm không hợp lệ
+                for (const dec of decrementedItems) {
+                    if (dec.variantId) {
+                        await Product.updateOne(
+                            { _id: dec.productId, "variants._id": dec.variantId },
+                            { $inc: { "variants.$.stock": dec.quantity } }
+                        );
+                    } else {
+                        await Product.updateOne(
+                            { _id: dec.productId },
+                            { $inc: { stock: dec.quantity } }
+                        );
                     }
+                }
+                req.flash("error", "Một số sản phẩm trong giỏ không còn tồn tại!");
+                return res.redirect("/cart");
+            }
+
+            let variant = null;
+            if (cartItem.variantId && product.variants) {
+                variant = product.variants.find(v => v._id.toString() === cartItem.variantId.toString());
+            }
+
+            // Trừ tồn kho atomic (chỉ trừ khi đủ số lượng)
+            let stockUpdate;
+            if (variant) {
+                stockUpdate = await Product.updateOne(
+                    {
+                        _id: product._id,
+                        variants: { $elemMatch: { _id: variant._id, stock: { $gte: cartItem.quantity } } }
+                    },
+                    { $inc: { "variants.$.stock": -cartItem.quantity } }
+                );
+            } else {
+                stockUpdate = await Product.updateOne(
+                    { _id: product._id, stock: { $gte: cartItem.quantity } },
+                    { $inc: { stock: -cartItem.quantity } }
                 );
             }
+
+            if (!stockUpdate || stockUpdate.modifiedCount !== 1) {
+                for (const dec of decrementedItems) {
+                    if (dec.variantId) {
+                        await Product.updateOne(
+                            { _id: dec.productId, "variants._id": dec.variantId },
+                            { $inc: { "variants.$.stock": dec.quantity } }
+                        );
+                    } else {
+                        await Product.updateOne(
+                            { _id: dec.productId },
+                            { $inc: { stock: dec.quantity } }
+                        );
+                    }
+                }
+                req.flash("error", `Sản phẩm "${product.title}" vừa hết hàng hoặc không đủ tồn kho!`);
+                return res.redirect("/cart");
+            }
+
+            decrementedItems.push({
+                productId: product._id,
+                variantId: variant ? variant._id : null,
+                quantity: cartItem.quantity
+            });
+
+            const flashPct = flashMap.get(product.id) || 0;
+            const unitPrice = getDiscountedPrice(product, variant, flashPct);
+            const itemTotal = unitPrice * cartItem.quantity;
+            totalAmount += itemTotal;
+
+            items.push({
+                productId: product._id,
+                variantId: cartItem.variantId || "",
+                variantName: cartItem.variantInfo ? cartItem.variantInfo.name : "",
+                variantValue: cartItem.variantInfo ? cartItem.variantInfo.value : "",
+                title: product.title,
+                thumbnail: product.thumbnail,
+                price: variant ? variant.price : product.price,
+                discountPercentage: flashPct > 0 ? flashPct : (product.discountPercentage || 0),
+                unitPrice,
+                quantity: cartItem.quantity,
+                itemTotal
+            });
+
+            // Cập nhật Flash Sale sold nếu sản phẩm nằm trong Flash Sale đang diễn ra
+            const now = new Date();
+            await FlashSale.updateOne(
+                {
+                    status: "active",
+                    deleted: false,
+                    startTime: { $lte: now },
+                    endTime: { $gte: now },
+                    "products.product_id": product._id
+                },
+                {
+                    $inc: { "products.$.sold": cartItem.quantity }
+                }
+            );
         }
 
         // Xử lý phương thức thanh toán
@@ -529,7 +609,9 @@ module.exports.checkoutPost = async (req, res) => {
             }
         }
 
-        const grandTotal = Math.max(0, finalAmount - loyaltyDiscount);
+        const shippingInfo = calculateShippingFee(customerAddress);
+        const shippingFee = shippingInfo.fee || 0;
+        const grandTotal = Math.max(0, finalAmount - loyaltyDiscount) + shippingFee;
 
         // Tạo đơn hàng
         const order = new Order({
@@ -540,6 +622,7 @@ module.exports.checkoutPost = async (req, res) => {
             customerAddress,
             customerNote: customerNote || "",
             items,
+            shippingFee: shippingFee,
             totalAmount: grandTotal,
             discountCode: discountCode,
             discountAmount: discountAmount + loyaltyDiscount,
@@ -548,13 +631,14 @@ module.exports.checkoutPost = async (req, res) => {
         });
         await order.save();
 
-        // Trừ điểm + cộng điểm mới
+        // Trừ điểm đã dùng ngay khi đặt; cộng điểm mới ngay cho COD hoặc khi VNPay/ZaloPay xác nhận thanh toán
         if (res.locals.clientUser) {
             if (loyaltyPointsUsed > 0) {
                 await loyalty.redeemPoints(res.locals.clientUser.id, loyaltyPointsUsed);
             }
-            // Cộng điểm từ giá trị đơn
-            await loyalty.addPoints(res.locals.clientUser.id, grandTotal);
+            if (paymentMethod !== "vnpay" && paymentMethod !== "zalopay") {
+                await loyalty.addPoints(res.locals.clientUser.id, grandTotal);
+            }
         }
 
         // Xóa các sản phẩm đã thanh toán khỏi giỏ hàng trong DB
@@ -571,17 +655,20 @@ module.exports.checkoutPost = async (req, res) => {
                 req.socket.remoteAddress ||
                 req.connection.socket.remoteAddress || "127.0.0.1";
 
-            const vnpayInfo = vnpayHelper.createPaymentUrl(order.id, totalAmount, ipAddr);
+            const vnpayInfo = vnpayHelper.createPaymentUrl(order.id, grandTotal, ipAddr);
             await Order.updateOne({ _id: order.id }, { vnpayTransactionNo: vnpayInfo.txnRef });
             return res.redirect(vnpayInfo.paymentUrl);
         } else if (paymentMethod === "zalopay") {
-            const zpayInfo = await zalopayHelper.createPaymentUrl(order.id, totalAmount, "Thanh toan don hang", customerName);
+            const zpayInfo = await zalopayHelper.createPaymentUrl(order.id, grandTotal, "Thanh toan don hang", customerName);
             if (zpayInfo) {
                 await Order.updateOne({ _id: order.id }, { vnpayTransactionNo: zpayInfo.appTransId }); // Dùng chung field cho tiện lưu vết
                 return res.redirect(zpayInfo.paymentUrl);
             } else {
                 req.flash("error", "Lỗi khởi tạo thanh toán ZaloPay, đơn hàng sẽ chuyển sang COD.");
                 await Order.updateOne({ _id: order.id }, { paymentMethod: "cod" });
+                if (res.locals.clientUser) {
+                    await loyalty.addPoints(res.locals.clientUser.id, grandTotal);
+                }
             }
         }
 
@@ -636,6 +723,24 @@ module.exports.applyDiscount = async (req, res) => {
     }
 };
 
+// Helper: Hoàn lại tồn kho khi giao dịch thanh toán online thất bại/hủy
+async function restoreOrderStock(order) {
+    if (!order || !Array.isArray(order.items)) return;
+    for (const item of order.items) {
+        if (item.variantId) {
+            await Product.updateOne(
+                { _id: item.productId, "variants._id": item.variantId },
+                { $inc: { "variants.$.stock": item.quantity } }
+            );
+        } else {
+            await Product.updateOne(
+                { _id: item.productId },
+                { $inc: { stock: item.quantity } }
+            );
+        }
+    }
+}
+
 // [GET] /cart/vnpay-return
 module.exports.vnpayReturn = async (req, res) => {
     try {
@@ -658,21 +763,25 @@ module.exports.vnpayReturn = async (req, res) => {
             }
 
             if (rspCode === "00") {
-                // Thanh toán thành công -> Cập nhật paymentStatus
-                await Order.updateOne(
-                    { _id: order.id },
+                // Thanh toán thành công -> Cập nhật paymentStatus atomic chống cộng điểm/gửi mail 2 lần
+                const paidUpdate = await Order.updateOne(
+                    { _id: order.id, paymentStatus: { $ne: "paid" } },
                     { paymentStatus: "paid" }
                 );
 
-                // Gửi email xác nhận
-                const emailHtml = `
-                    <h3>Cảm ơn ${order.customerName} đã đặt hàng tại TechZone!</h3>
-                    <p>Mã đơn hàng: <strong>#${order._id.toString().slice(-8).toUpperCase()}</strong></p>
-                    <p>Tổng tiền: <strong>${order.totalAmount.toLocaleString('vi-VN')}₫</strong> (Đã thanh toán qua VNPay)</p>
-                    <p>Đơn hàng của bạn đang được xử lý.</p>
-                `;
-                if (order.customerEmail) {
-                    sendMailHelper.sendMail(order.customerEmail, `[TechZone] Xác nhận đơn hàng #${order._id.toString().slice(-8).toUpperCase()} (Đã thanh toán)`, emailHtml);
+                if (paidUpdate.modifiedCount === 1) {
+                    if (order.userId) {
+                        await loyalty.addPoints(order.userId, order.totalAmount);
+                    }
+                    const emailHtml = `
+                        <h3>Cảm ơn ${order.customerName} đã đặt hàng tại TechZone!</h3>
+                        <p>Mã đơn hàng: <strong>#${order._id.toString().slice(-8).toUpperCase()}</strong></p>
+                        <p>Tổng tiền: <strong>${order.totalAmount.toLocaleString('vi-VN')}₫</strong> (Đã thanh toán qua VNPay)</p>
+                        <p>Đơn hàng của bạn đang được xử lý.</p>
+                    `;
+                    if (order.customerEmail) {
+                        sendMailHelper.sendMail(order.customerEmail, `[TechZone] Xác nhận đơn hàng #${order._id.toString().slice(-8).toUpperCase()} (Đã thanh toán)`, emailHtml);
+                    }
                 }
 
                 res.render("client/pages/cart/checkout-success", {
@@ -681,11 +790,14 @@ module.exports.vnpayReturn = async (req, res) => {
                     paymentMessage: "Thanh toán VNPay thành công!"
                 });
             } else {
-                // Thanh toán thất bại -> Hủy/Pending
-                await Order.updateOne(
-                    { _id: order.id },
+                // Thanh toán thất bại -> Hủy & hoàn lại tồn kho (1 lần duy nhất)
+                const cancelUpdate = await Order.updateOne(
+                    { _id: order.id, status: { $ne: "cancelled" }, paymentStatus: "unpaid" },
                     { status: "cancelled", paymentStatus: "unpaid" }
                 );
+                if (cancelUpdate.modifiedCount === 1) {
+                    await restoreOrderStock(order);
+                }
 
                 req.flash("error", "Thanh toán thất bại hoặc đã bị hủy!");
                 res.redirect("/cart/checkout");
@@ -741,21 +853,25 @@ module.exports.zalopayReturn = async (req, res) => {
         }
 
         if (status === 1) {
-            // Thanh toán thành công
-            await Order.updateOne(
-                { _id: order.id },
+            // Thanh toán thành công -> atomic check chống replay
+            const paidUpdate = await Order.updateOne(
+                { _id: order.id, paymentStatus: { $ne: "paid" } },
                 { paymentStatus: "paid" }
             );
 
-            // Gửi email xác nhận
-            const emailHtml = `
-                <h3>Cảm ơn ${order.customerName} đã đặt hàng tại TechZone!</h3>
-                <p>Mã đơn hàng: <strong>#${order._id.toString().slice(-8).toUpperCase()}</strong></p>
-                <p>Tổng tiền: <strong>${order.totalAmount.toLocaleString('vi-VN')}₫</strong> (Đã thanh toán qua ZaloPay)</p>
-                <p>Đơn hàng của bạn đang được xử lý.</p>
-            `;
-            if (order.customerEmail) {
-                sendMailHelper.sendMail(order.customerEmail, `[TechZone] Xác nhận đơn hàng #${order._id.toString().slice(-8).toUpperCase()} (Đã thanh toán ZaloPay)`, emailHtml);
+            if (paidUpdate.modifiedCount === 1) {
+                if (order.userId) {
+                    await loyalty.addPoints(order.userId, order.totalAmount);
+                }
+                const emailHtml = `
+                    <h3>Cảm ơn ${order.customerName} đã đặt hàng tại TechZone!</h3>
+                    <p>Mã đơn hàng: <strong>#${order._id.toString().slice(-8).toUpperCase()}</strong></p>
+                    <p>Tổng tiền: <strong>${order.totalAmount.toLocaleString('vi-VN')}₫</strong> (Đã thanh toán qua ZaloPay)</p>
+                    <p>Đơn hàng của bạn đang được xử lý.</p>
+                `;
+                if (order.customerEmail) {
+                    sendMailHelper.sendMail(order.customerEmail, `[TechZone] Xác nhận đơn hàng #${order._id.toString().slice(-8).toUpperCase()} (Đã thanh toán ZaloPay)`, emailHtml);
+                }
             }
 
             res.render("client/pages/cart/checkout-success", {
@@ -764,11 +880,14 @@ module.exports.zalopayReturn = async (req, res) => {
                 paymentMessage: "Thanh toán ZaloPay thành công!"
             });
         } else {
-            // Thanh toán thất bại -> Hủy/Pending
-            await Order.updateOne(
-                { _id: order.id },
+            // Thanh toán thất bại -> Hủy & hoàn lại tồn kho (1 lần duy nhất)
+            const cancelUpdate = await Order.updateOne(
+                { _id: order.id, status: { $ne: "cancelled" }, paymentStatus: "unpaid" },
                 { status: "cancelled", paymentStatus: "unpaid" }
             );
+            if (cancelUpdate.modifiedCount === 1) {
+                await restoreOrderStock(order);
+            }
 
             req.flash("error", "Thanh toán ZaloPay thất bại hoặc đã bị hủy!");
             res.redirect("/cart/checkout");

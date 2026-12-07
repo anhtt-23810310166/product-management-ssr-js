@@ -2921,13 +2921,11 @@ a.btn-outline-primary.active {
   font-size: 24px;
   letter-spacing: -0.5px;
 }
-.tz-lang-badge {
-  background-color: #e5edff !important;
-}
 .tz-tool-icon i {
   font-size: 20px;
 }
-#miniCartBadge {
+#miniCartBadge,
+#mobileCartBadge {
   top: -8px;
   right: -12px;
 }
@@ -5680,7 +5678,8 @@ a.btn-outline-primary.active {
     font-size: 18px;
     margin-right: 10px !important;
   }
-  #miniCartBadge {
+  #miniCartBadge,
+  #mobileCartBadge {
     font-size: 9px;
     padding: 2px 5px;
   }
@@ -6649,25 +6648,24 @@ a.btn-outline-primary.active {
 }
 
 /* ==========================================================
-   REMOVE BORDERS FROM TOAST NOTIFICATIONS
+   TOAST NOTIFICATIONS & FEATURE ICON RADIUS
    ========================================================== */
 
 .toast-notification,
 .toast-success,
 .toast-error {
   border: none !important;
-  border-left: none !important; /* Lo?i b? ��?ng k? m�u ? l? tr�i */
+  border-left: none !important;
   border-radius: 8px !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12) !important; /* T�ng �? b�ng �? ph�n bi?t v?i n?n */
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12) !important;
 }
 
-/* Th�m m�u n?n nh? cho t?ng lo?i n?u mu?n ph�n bi?t r? h�n sau khi b? vi?n */
 .toast-success {
-  background-color: #f0fdf4 !important; /* Xanh l� c?c nh? */
+  background-color: #f0fdf4 !important;
 }
 
 .toast-error {
-  background-color: #fef2f2 !important; /* �? c?c nh? */
+  background-color: #fef2f2 !important;
 }
 
 .toast-message {
@@ -6675,12 +6673,8 @@ a.btn-outline-primary.active {
   font-weight: 600 !important;
 }
 
-/* ==========================================================
-   SYNC BORDER RADIUS FOR FEATURE ICONS
-   ========================================================== */
-
 .tz-feature-item .icon-wrap {
-  border-radius: var(--tz-radius) !important; /* Bo g�c b?ng v?i kh?i cha */
+  border-radius: var(--tz-radius) !important;
   overflow: hidden !important;
   width: 44px !important;
   height: 44px !important;
@@ -6692,20 +6686,8 @@ a.btn-outline-primary.active {
 }
 
 @media (max-width: 575.98px) {
-  .tz-feature-item .icon-wrap {
-    width: 32px !important;
-    height: 32px !important;
-    border-radius: var(--tz-radius-sm) !important; /* Mobile d�ng radius nh? h�n cho c�n �?i */
-  }
-}
-
-/* ==========================================================
-   SYNC BORDER RADIUS FOR FEATURE ITEM & ICON ON MOBILE
-   ========================================================== */
-
-@media (max-width: 575.98px) {
   .tz-feature-item {
-    border-radius: var(--tz-radius-sm) !important; /* Bo g�c kh?i cha */
+    border-radius: var(--tz-radius-sm) !important;
     padding: 10px !important;
     display: flex !important;
     align-items: center !important;
@@ -6713,17 +6695,16 @@ a.btn-outline-primary.active {
   }
 
   .tz-feature-item .icon-wrap {
-    border-radius: var(--tz-radius-sm) !important; /* Bo g�c icon kh?p ho�n to�n v?i kh?i cha */
+    border-radius: var(--tz-radius-sm) !important;
     min-width: 32px !important;
     width: 32px !important;
     height: 32px !important;
     margin-right: 10px !important;
   }
-  
+
   .tz-feature-item h6 {
     font-size: 11px !important;
     line-height: 1.2 !important;
     margin-bottom: 0 !important;
   }
 }
-

@@ -128,6 +128,10 @@ document.addEventListener("DOMContentLoaded", function () {
               if (miniCartBadge) {
                 miniCartBadge.textContent = data.cartTotalQuantity;
               }
+              const mobileCartBadge = document.getElementById('mobileCartBadge');
+              if (mobileCartBadge) {
+                mobileCartBadge.textContent = data.cartTotalQuantity;
+              }
               const bottomNavCartBadge = document.getElementById('bottomNavCartBadge');
               if (bottomNavCartBadge) {
                 bottomNavCartBadge.textContent = data.cartTotalQuantity;
@@ -172,6 +176,8 @@ document.addEventListener("DOMContentLoaded", function () {
   function updateBadge(totalQty) {
     var badge = document.getElementById("miniCartBadge");
     if (badge) badge.textContent = totalQty;
+    var mobileBadge = document.getElementById("mobileCartBadge");
+    if (mobileBadge) mobileBadge.textContent = totalQty;
     var bottomBadge = document.getElementById("bottomNavCartBadge");
     if (bottomBadge) bottomBadge.textContent = totalQty;
   }
