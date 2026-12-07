@@ -73,5 +73,17 @@ describe("helpers/vnpay", () => {
             };
             expect(verifyReturnUrl(params)).toBe(false);
         });
+
+        test("không mutate object đầu vào khi xác minh", () => {
+            const params = {
+                vnp_Amount: "50000000",
+                vnp_ResponseCode: "00",
+                vnp_SecureHash: "invalid_hash",
+                vnp_SecureHashType: "SHA512"
+            };
+            verifyReturnUrl(params);
+            expect(params.vnp_SecureHash).toBe("invalid_hash");
+            expect(params.vnp_SecureHashType).toBe("SHA512");
+        });
     });
 });

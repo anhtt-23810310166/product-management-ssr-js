@@ -16,8 +16,10 @@ router.post("/apply-discount", controller.applyDiscount);
 router.get("/shipping/fee", controller.getShippingFee);
 router.get("/provinces", controller.getProvinces);
 
-// VNPay return callback
+// VNPay return callback & IPN webhook
 router.get("/vnpay-return", controller.vnpayReturn);
+router.get("/vnpay-ipn", controller.vnpayIpn);
+router.get("/zalopay-return", controller.zalopayReturn);
 
 module.exports = router;
 

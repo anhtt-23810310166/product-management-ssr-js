@@ -13,7 +13,11 @@ dotenv.config();
 const passport = require("./helpers/passport");
 
 const database = require("./config/database");
+const redisConfig = require("./config/redis");
 database.connect();
+if (process.env.NODE_ENV !== "test") {
+    redisConfig.connectRedis();
+}
 
 // Require routes AFTER model is defined
 const route = require("./routes/client/index.route");

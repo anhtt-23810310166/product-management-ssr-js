@@ -53,24 +53,33 @@ module.exports.createPaymentUrl = (orderId, amount, ipAddr, bankCode) => {
 };
 
 /**
- * Verify checksum từ VNPay return URL
+ * Verify checksum từ VNPay return URL hoặc IPN webhook (không mutate object đầu vào)
  */
 module.exports.verifyReturnUrl = (vnpParams) => {
     const secretKey = process.env.VNPAY_HASH_SECRET;
+    if (!vnpParams || !secretKey) return false;
 
-    const secureHash = vnpParams.vnp_SecureHash;
+    const paramsCopy = { ...vnpParams };
+    const secureHash = paramsCopy.vnp_SecureHash;
+    if (!secureHash || typeof secureHash !== "string") return false;
 
-    // Xóa hash fields
-    delete vnpParams.vnp_SecureHash;
-    delete vnpParams.vnp_SecureHashType;
+    // Xóa hash fields trên bản sao
+    delete paramsCopy.vnp_SecureHash;
+    delete paramsCopy.vnp_SecureHashType;
 
-    const sortedParams = sortObject(vnpParams);
+    const sortedParams = sortObject(paramsCopy);
     const signData = querystring.stringify(sortedParams, { encode: false });
     const hmac = crypto.createHmac("sha512", secretKey);
     const signed = hmac.update(Buffer.from(signData, "utf-8")).digest("hex");
 
-    return secureHash === signed;
+    const receivedBuf = Buffer.from(secureHash, "utf-8");
+    const expectedBuf = Buffer.from(signed, "utf-8");
+    if (receivedBuf.length !== expectedBuf.length) return false;
+
+    return crypto.timingSafeEqual(receivedBuf, expectedBuf);
 };
+
+module.exports.verifyIpnUrl = module.exports.verifyReturnUrl;
 
 /**
  * Sort object keys theo alphabet

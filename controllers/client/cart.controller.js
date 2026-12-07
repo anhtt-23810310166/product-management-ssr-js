@@ -13,6 +13,7 @@ const sendMailHelper = require("../../helpers/sendMail");
 const discountService = require("../../services/discount.service");
 const { calculateShippingFee, getProvinceList } = require("../../helpers/shipping");
 const loyalty = require("../../helpers/loyalty");
+const cache = require("../../helpers/cache");
 
 // Helper: Lấy Map Flash Sale đang chạy cho danh sách productId (key: productId string -> discountPercentage)
 const getActiveFlashDiscountMap = async (productIds) => {
@@ -641,11 +642,12 @@ module.exports.checkoutPost = async (req, res) => {
             }
         }
 
-        // Xóa các sản phẩm đã thanh toán khỏi giỏ hàng trong DB
+        // Xóa các sản phẩm đã thanh toán khỏi giỏ hàng trong DB & làm mới cache trang chủ
         await Cart.updateOne(
             { _id: cart._id },
             { $pull: { items: { _id: { $in: itemsToCheckout.map(item => item._id) } } } }
         );
+        await cache.invalidateHome();
 
         // Xử lý VNPay / ZaloPay redirect hoặc render COD success
         if (paymentMethod === "vnpay") {
@@ -739,7 +741,81 @@ async function restoreOrderStock(order) {
             );
         }
     }
+    await cache.invalidateHome();
 }
+
+// [GET] /cart/vnpay-ipn (Server-to-server VNPay IPN webhook)
+module.exports.vnpayIpn = async (req, res) => {
+    try {
+        const vnpParams = req.query || {};
+        if (!vnpayHelper.verifyReturnUrl(vnpParams)) {
+            return res.status(200).json({ RspCode: "97", Message: "Fail checksum" });
+        }
+
+        const txnRef = vnpParams.vnp_TxnRef;
+        const order = await Order.findOne({ vnpayTransactionNo: txnRef });
+        if (!order) {
+            return res.status(200).json({ RspCode: "01", Message: "Order not found" });
+        }
+
+        const vnpAmount = Number(vnpParams.vnp_Amount);
+        const expectedAmount = Math.round(Number(order.totalAmount || 0) * 100);
+        if (!Number.isFinite(vnpAmount) || vnpAmount !== expectedAmount) {
+            return res.status(200).json({ RspCode: "04", Message: "Invalid amount" });
+        }
+
+        if (order.paymentStatus === "paid" || order.status === "cancelled") {
+            return res.status(200).json({ RspCode: "02", Message: "Order already confirmed" });
+        }
+
+        const rspCode = vnpParams.vnp_ResponseCode;
+        const txnStatus = vnpParams.vnp_TransactionStatus;
+
+        if (rspCode === "00" && (!txnStatus || txnStatus === "00")) {
+            const paidUpdate = await Order.updateOne(
+                { _id: order._id, paymentStatus: { $ne: "paid" } },
+                { paymentStatus: "paid" }
+            );
+
+            if (paidUpdate.modifiedCount === 0) {
+                return res.status(200).json({ RspCode: "02", Message: "Order already confirmed" });
+            }
+
+            if (order.userId) {
+                await loyalty.addPoints(order.userId, order.totalAmount);
+            }
+            if (order.customerEmail) {
+                try {
+                    const orderCode = (order._id || order.id || "").toString().slice(-8).toUpperCase();
+                    const emailHtml = `
+                        <h3>Cảm ơn ${order.customerName} đã đặt hàng tại TechZone!</h3>
+                        <p>Mã đơn hàng: <strong>#${orderCode}</strong></p>
+                        <p>Tổng tiền: <strong>${Number(order.totalAmount).toLocaleString('vi-VN')}₫</strong> (Đã thanh toán qua VNPay)</p>
+                        <p>Đơn hàng của bạn đang được xử lý.</p>
+                    `;
+                    await sendMailHelper.sendMail(order.customerEmail, `[TechZone] Xác nhận đơn hàng #${orderCode} (Đã thanh toán)`, emailHtml);
+                } catch (mailErr) {
+                    console.log("VNPay IPN email error:", mailErr);
+                }
+            }
+
+            return res.status(200).json({ RspCode: "00", Message: "Confirm Success" });
+        }
+
+        const cancelUpdate = await Order.updateOne(
+            { _id: order._id, status: { $ne: "cancelled" }, paymentStatus: "unpaid" },
+            { status: "cancelled", paymentStatus: "unpaid" }
+        );
+        if (cancelUpdate.modifiedCount === 1) {
+            await restoreOrderStock(order);
+        }
+
+        return res.status(200).json({ RspCode: "00", Message: "Confirm Success" });
+    } catch (error) {
+        console.log("VNPay IPN error:", error);
+        return res.status(200).json({ RspCode: "99", Message: "Unknown error" });
+    }
+};
 
 // [GET] /cart/vnpay-return
 module.exports.vnpayReturn = async (req, res) => {

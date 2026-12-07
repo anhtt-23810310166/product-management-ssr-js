@@ -99,7 +99,7 @@ block main
 
     //- ===== 4. FLASH SALE =====
     if flashSale && flashSale.products && flashSale.products.length > 0
-      .tz-flashsale-wrapper.mb-5#flashSaleSection(data-end-time=flashSale.endTime.toISOString())
+      .tz-flashsale-wrapper.mb-5#flashSaleSection(data-end-time=(new Date(flashSale.endTime).toISOString()))
         .d-flex.align-items-center.justify-content-between.mb-4.flex-wrap
           .d-flex.align-items-center
             h3.tz-flash-title.mb-0.mr-3

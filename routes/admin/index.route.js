@@ -21,6 +21,7 @@ const shippingCarrierRoutes = require("./shipping-carrier.route");
 const paymentGatewayRoutes = require("./payment-gateway.route");
 
 const authMiddleware = require("../../middlewares/admin/auth.middleware");
+const cache = require("../../helpers/cache");
 
 module.exports = (app) => {
     const PATH_ADMIN = app.locals.prefixAdmin;
@@ -51,6 +52,7 @@ module.exports = (app) => {
     app.use(
         `${PATH_ADMIN}/settings`,
         authMiddleware.requirePermission("settings_view"),
+        cache.invalidateOnMutation(cache.invalidateSettings),
         settingRoutes
     );
 
@@ -58,6 +60,7 @@ module.exports = (app) => {
     app.use(
         `${PATH_ADMIN}/settings/seo`,
         authMiddleware.requirePermission("settings_view"),
+        cache.invalidateOnMutation(cache.invalidateSettings),
         settingSeoRoutes
     );
 
@@ -65,6 +68,7 @@ module.exports = (app) => {
     app.use(
         `${PATH_ADMIN}/products`,
         authMiddleware.requirePermission("products_view"),
+        cache.invalidateOnMutation(cache.invalidateHome),
         productRoutes
     );
 
@@ -72,6 +76,7 @@ module.exports = (app) => {
     app.use(
         `${PATH_ADMIN}/product-category`,
         authMiddleware.requirePermission("product-category_view"),
+        cache.invalidateOnMutation(cache.invalidateCategories),
         productCategoryRoutes
     );
 
@@ -86,6 +91,7 @@ module.exports = (app) => {
     app.use(
         `${PATH_ADMIN}/articles`,
         authMiddleware.requirePermission("articles_view"),
+        cache.invalidateOnMutation(cache.invalidateHome),
         articleRoutes
     );
 
@@ -93,6 +99,7 @@ module.exports = (app) => {
     app.use(
         `${PATH_ADMIN}/article-category`,
         authMiddleware.requirePermission("article-category_view"),
+        cache.invalidateOnMutation(cache.invalidateCategories),
         articleCategoryRoutes
     );
 
@@ -142,6 +149,7 @@ module.exports = (app) => {
     app.use(
         `${PATH_ADMIN}/flash-sale`,
         authMiddleware.requirePermission("flash-sale_view"),
+        cache.invalidateOnMutation(cache.invalidateHome),
         flashSaleRoutes
     );
 
