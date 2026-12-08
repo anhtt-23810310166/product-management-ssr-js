@@ -62,7 +62,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(methodOverride("_method"));
 app.use(express.static(path.join(__dirname, 'public'), {
-    maxAge: process.env.NODE_ENV === 'production' ? '7d' : '0'
+    maxAge: process.env.NODE_ENV === 'production' ? '7d' : '0',
+    redirect: false
 }));
 
 // Session & Flash
